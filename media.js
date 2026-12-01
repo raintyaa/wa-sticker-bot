@@ -15,12 +15,15 @@ const DEFAULT_EXIF = {
     categories: [''],
 };
 
+export const MAX_STICKER_DURATION_SECONDS = 15;
+
 const MAX_ANIMATED_WEBP_BYTES = 950 * 1024;
 const VIDEO_WEBP_PRESETS = [
     { fps: 15, size: 512, quality: 50 },
     { fps: 12, size: 384, quality: 35 },
     { fps: 10, size: 320, quality: 25 },
     { fps: 8, size: 256, quality: 18 },
+    { fps: 6, size: 224, quality: 12 },
 ];
 
 export function isWebp(buffer) {
@@ -108,7 +111,12 @@ export async function imageToWebp(buffer, metadata = {}) {
     }
 }
 
-export async function videoToWebp(buffer, metadata = {}, maxBytes = MAX_ANIMATED_WEBP_BYTES) {
+export async function videoToWebp(
+    buffer,
+    metadata = {},
+    maxBytes = MAX_ANIMATED_WEBP_BYTES,
+    maxSeconds = MAX_STICKER_DURATION_SECONDS,
+) {
     const inputPath = makeTempPath('vid');
     const outputPath = makeTempPath('webp');
     try {
@@ -124,7 +132,7 @@ export async function videoToWebp(buffer, metadata = {}, maxBytes = MAX_ANIMATED
                 '-vf', `fps=${preset.fps},scale=${preset.size}:${preset.size}:flags=lanczos:force_original_aspect_ratio=decrease,format=rgba,pad=${preset.size}:${preset.size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`,
                 '-loop', '0',
                 '-ss', '00:00:00',
-                '-t', '00:00:10',
+                '-t', String(maxSeconds),
                 '-preset', 'default',
                 '-q:v', String(preset.quality),
                 '-compression_level', '4',
@@ -168,7 +176,7 @@ function buildWaveformFromPcm(pcmBuffer, bars = 64) {
     return Buffer.from(raw.map((v) => Math.min(100, Math.floor(v * scale))));
 }
 
-export async function extractAudioToOpus(buffer, maxSeconds = 10) {
+export async function extractAudioToOpus(buffer, maxSeconds = MAX_STICKER_DURATION_SECONDS) {
     const inputPath = makeTempPath('media');
     const outputPath = makeTempPath('ogg');
     try {

@@ -20,6 +20,7 @@ import {
     shouldHandleMessage,
 } from './index.js';
 import {
+    MAX_STICKER_DURATION_SECONDS,
     extractAudioToOpus,
     imageToWebp,
     isAnimatedWebp,
@@ -170,8 +171,19 @@ test('FFmpeg pipeline converts synthetic image, animated video, and Opus audio w
         const opus = await extractAudioToOpus(vidAudioBuf);
         assert.equal(opus.buffer.subarray(0, 4).toString('ascii'), 'OggS');
         assert.ok(opus.buffer.includes(Buffer.from('OpusHead')));
-        assert.ok(opus.seconds >= 1 && opus.seconds <= 10);
+        assert.ok(opus.seconds >= 1 && opus.seconds <= MAX_STICKER_DURATION_SECONDS);
         assert.equal(opus.waveform.length, 64);
+
+        // Verify 15s balanced cap trims longer audio to 15s (rather than 10s)
+        const longAudioPath = path.join(tmpDir, 'long-audio.wav');
+        await execFileAsync(ffmpegPath, [
+            '-y', '-loglevel', 'error',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:duration=18',
+            longAudioPath,
+        ]);
+        const longOpus = await extractAudioToOpus(await fs.readFile(longAudioPath));
+        assert.equal(MAX_STICKER_DURATION_SECONDS, 15);
+        assert.equal(longOpus.seconds, 15);
 
         const vidSilentBuf = await fs.readFile(vidSilentPath);
         await assert.rejects(() => extractAudioToOpus(vidSilentBuf), /NO_AUDIO_STREAM/);
