@@ -7,8 +7,8 @@ Bot WhatsApp pribadi berbasis Node.js (`@whiskeysockets/baileys`) untuk mengubah
 * **Mode Pribadi (`fromMe`):** Hanya memproses perintah dari akun WhatsApp Anda sendiri (misalnya di chat *Note to Self* atau chat mana saja yang Anda kirim).
 * **Perintah `.s` atau `.stiker` (Otomatis):**
   * **Gambar:** diubah menjadi stiker statis WebP 512×512 dengan metadata pack (`wa-sticker-bot` / `raintyaa`).
-  * **GIF / Video tanpa suara:** diubah menjadi stiker animasi WebP adaptif (maksimal **15 detik**, < 1 MB).
-  * **Video bersuara:** otomatis dikonversi menjadi **native Sound Sticker** (animasi WebP + audio OGG/Opus, maksimal **15 detik**).
+  * **GIF / Video tanpa suara:** diubah menjadi stiker animasi WebP adaptif (maksimal **20 detik**, < 1 MB).
+  * **Video bersuara:** otomatis dikonversi menjadi **native Sound Sticker** (animasi WebP + audio OGG/Opus, maksimal **20 detik**).
 * **Perintah `.sa` atau `.stikersuara` (Khusus Stiker Bersuara):**
   * Kirim atau balas **video bersuara** dengan `.sa` / `.stikersuara`.
   * Atau gabungkan **foto/stiker/video** dengan **balasan audio/VN** (atau sebaliknya).

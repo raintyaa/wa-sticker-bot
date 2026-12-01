@@ -15,7 +15,7 @@ const DEFAULT_EXIF = {
     categories: [''],
 };
 
-export const MAX_STICKER_DURATION_SECONDS = 15;
+export const MAX_STICKER_DURATION_SECONDS = 20;
 
 const MAX_ANIMATED_WEBP_BYTES = 950 * 1024;
 const VIDEO_WEBP_PRESETS = [
@@ -24,6 +24,7 @@ const VIDEO_WEBP_PRESETS = [
     { fps: 10, size: 320, quality: 25 },
     { fps: 8, size: 256, quality: 18 },
     { fps: 6, size: 224, quality: 12 },
+    { fps: 5, size: 192, quality: 10 },
 ];
 
 export function isWebp(buffer) {
