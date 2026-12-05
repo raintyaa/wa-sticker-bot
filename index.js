@@ -297,7 +297,7 @@ export async function startBot(
         }
 
         if (connection === 'open') {
-            console.log('Terhubung ke WhatsApp! Menunggu sinkronisasi pesan tertunda selesai...');
+            console.log('Bot stiker WhatsApp (Baileys) siap! Gunakan .s / .stiker atau .sa / .stikersuara.');
         } else if (connection === 'close' && !shuttingDown) {
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             if (statusCode === DisconnectReason.loggedOut) {
@@ -313,7 +313,7 @@ export async function startBot(
         }
 
         if (receivedPendingNotifications === true) {
-            console.log('Bot stiker WhatsApp (Baileys) siap merespons! Gunakan .s / .stiker atau .sa / .stikersuara.');
+            console.log('Sinkronisasi pesan tertunda selesai.');
         }
     });
 
