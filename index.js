@@ -255,11 +255,86 @@ async function handleStickerMessage(sock, msg, logger) {
     );
 }
 
+/**
+ * Work around Baileys 7.0.0-rc14 only sending a single `offline_batch` (count=100) on `offline_preview`.
+ * When >100 offline stanzas are queued, WhatsApp stalls live message delivery until remaining batches are pulled.
+ */
+// ponytail: Baileys 7.0.0-rc14 only pulls one offline_batch(100); remove when upstream implements multi-batch offline drain
+export function attachOfflineBatchDrain(
+    sock,
+    { batchSize = 200, debounceMs = 1500, maxPulls = 50, debug = false, log = console.log } = {},
+) {
+    let active = false;
+    let pulls = 0;
+    let timer = null;
+
+    const clearTimer = () => {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    };
+
+    const scheduleNextBatch = () => {
+        if (!active || pulls >= maxPulls) return;
+        clearTimer();
+        timer = setTimeout(async () => {
+            timer = null;
+            if (!active || pulls >= maxPulls) return;
+            pulls += 1;
+            try {
+                if (debug) {
+                    log(formatLogLine('DBG', 'offline', `meminta batch offline lanjutan #${pulls} (count=${batchSize})`));
+                }
+                await sock.sendNode({
+                    tag: 'ib',
+                    attrs: {},
+                    content: [{ tag: 'offline_batch', attrs: { count: String(batchSize) } }],
+                });
+            } catch {
+                active = false;
+            }
+        }, debounceMs);
+    };
+
+    const onOfflinePreview = (node) => {
+        active = true;
+        pulls = 0;
+        const preview = Array.isArray(node?.content) ? node.content[0]?.attrs : null;
+        if (debug && preview) {
+            log(formatLogLine('DBG', 'offline', `preview: ${JSON.stringify(preview)}`));
+        }
+        scheduleNextBatch();
+    };
+
+    const onOfflineDone = () => {
+        active = false;
+        clearTimer();
+    };
+
+    const onOfflineStanza = (node) => {
+        if (active && node?.attrs?.offline) {
+            scheduleNextBatch();
+        }
+    };
+
+    sock.ws.on('CB:ib,,offline_preview', onOfflinePreview);
+    sock.ws.on('CB:ib,,offline', onOfflineDone);
+    for (const evt of ['CB:message', 'CB:receipt', 'CB:notification', 'CB:call']) {
+        sock.ws.on(evt, onOfflineStanza);
+    }
+
+    return () => {
+        active = false;
+        clearTimer();
+    };
+}
+
 export async function startBot(
     authDir = path.join(__dirname, 'auth_info'),
     { debug = process.argv.includes('--debug') } = {},
 ) {
-    const logger = pino({ level: debug ? 'warn' : 'error' });
+    const logger = pino({ level: debug ? 'warn' : 'silent' });
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const { version } = await fetchLatestBaileysVersion();
 
@@ -273,8 +348,22 @@ export async function startBot(
         logger,
         printQRInTerminal: false,
         syncFullHistory: false,
-        shouldSyncHistoryMessage: () => false,
     });
+
+    const stopOfflineDrain = attachOfflineBatchDrain(sock, { debug });
+
+    if (debug) {
+        sock.ws.on('CB:message', (node) => {
+            const a = node?.attrs || {};
+            console.log(
+                formatLogLine(
+                    'DBG',
+                    'stanza',
+                    `id=${a.id || '-'} from=${a.from || '-'} to=${a.recipient || '-'} part=${a.participant || '-'} type=${a.type || '-'} cat=${a.category || '-'} offline=${Boolean(a.offline)}`,
+                ),
+            );
+        });
+    }
 
     const processedIds = new Set();
     let shuttingDown = false;
@@ -299,6 +388,7 @@ export async function startBot(
         if (connection === 'open') {
             console.log('Bot stiker WhatsApp (Baileys) siap! Gunakan .s / .stiker atau .sa / .stikersuara.');
         } else if (connection === 'close' && !shuttingDown) {
+            stopOfflineDrain();
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             if (statusCode === DisconnectReason.loggedOut) {
                 console.log('Sesi WhatsApp logout. Hapus folder auth_info/ lalu jalankan ulang bot untuk scan QR baru.');
@@ -380,6 +470,7 @@ export async function startBot(
 
     process.once('SIGINT', () => {
         shuttingDown = true;
+        stopOfflineDrain();
         console.log('\nMenutup bot...');
         sock.end();
         process.exit(0);

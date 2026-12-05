@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
+import EventEmitter from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import {
     installAudioStickerProtoPatch,
 } from './audio-sticker.js';
 import {
+    attachOfflineBatchDrain,
     describeMediaTargets,
     extractMediaTargets,
     extractMessageText,
@@ -164,6 +166,37 @@ test('formatLogLine and describeMediaTargets format terminal activity logs clean
     assert.equal(describeMediaTargets({ kind: 'image', isGif: false }, { kind: 'audio' }), 'image+audio');
     const vid = { kind: 'video', isGif: false };
     assert.equal(describeMediaTargets(vid, vid), 'video');
+});
+
+test('attachOfflineBatchDrain pulls subsequent offline batches until CB:ib,,offline arrives', async () => {
+    const ws = new EventEmitter();
+    const sent = [];
+    const sock = {
+        ws,
+        sendNode: async (node) => {
+            sent.push(node);
+        },
+    };
+
+    const stop = attachOfflineBatchDrain(sock, { batchSize: 200, debounceMs: 25, maxPulls: 5 });
+    try {
+        ws.emit('CB:ib,,offline_preview', { content: [{ attrs: { message: '250' } }] });
+        ws.emit('CB:message', { attrs: { offline: '1' } });
+        await new Promise((r) => setTimeout(r, 60));
+        assert.equal(sent.length, 1);
+        assert.deepEqual(sent[0], {
+            tag: 'ib',
+            attrs: {},
+            content: [{ tag: 'offline_batch', attrs: { count: '200' } }],
+        });
+
+        ws.emit('CB:message', { attrs: { offline: '2' } });
+        ws.emit('CB:ib,,offline', { content: [{ attrs: { count: '250' } }] });
+        await new Promise((r) => setTimeout(r, 60));
+        assert.equal(sent.length, 1);
+    } finally {
+        stop();
+    }
 });
 
 test('FFmpeg pipeline converts synthetic image, animated video, and Opus audio with waveform', async () => {
