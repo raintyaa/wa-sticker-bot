@@ -255,16 +255,25 @@ async function handleStickerMessage(sock, msg, logger) {
     );
 }
 
-export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
-    const logger = pino({ level: 'error' });
+export async function startBot(
+    authDir = path.join(__dirname, 'auth_info'),
+    { debug = process.argv.includes('--debug') } = {},
+) {
+    const logger = pino({ level: debug ? 'warn' : 'error' });
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const { version } = await fetchLatestBaileysVersion();
+
+    if (debug) {
+        console.log(formatLogLine('DBG', 'init', `baileys version: ${version.join('.')} | authDir: ${authDir}`));
+    }
 
     const sock = makeWASocket({
         version,
         auth: state,
         logger,
         printQRInTerminal: false,
+        syncFullHistory: false,
+        shouldSyncHistoryMessage: () => false,
     });
 
     const processedIds = new Set();
@@ -272,14 +281,23 @@ export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
 
     sock.ev.on('creds.update', saveCreds);
 
-    sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    sock.ev.on('connection.update', ({ connection, lastDisconnect, qr, receivedPendingNotifications }) => {
+        if (debug && (connection || receivedPendingNotifications !== undefined)) {
+            console.log(
+                formatLogLine(
+                    'DBG',
+                    'conn',
+                    `state=${connection ?? '-'} pendingDone=${receivedPendingNotifications ?? '-'}`,
+                ),
+            );
+        }
         if (qr) {
             console.log('Scan QR code di bawah dengan WhatsApp (Perangkat Tertaut):');
             qrcode.generate(qr, { small: true });
         }
 
         if (connection === 'open') {
-            console.log('Bot stiker WhatsApp (Baileys) siap! Gunakan .s / .stiker atau .sa / .stikersuara.');
+            console.log('Terhubung ke WhatsApp! Menunggu sinkronisasi pesan tertunda selesai...');
         } else if (connection === 'close' && !shuttingDown) {
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             if (statusCode === DisconnectReason.loggedOut) {
@@ -287,15 +305,34 @@ export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
             } else {
                 console.log(`Koneksi terputus (code: ${statusCode ?? 'unknown'}), mencoba menghubungkan ulang...`);
                 setTimeout(() => {
-                    startBot(authDir).catch((err) => {
+                    startBot(authDir, { debug }).catch((err) => {
                         console.error('Gagal reconnect:', err);
                     });
                 }, 3000);
             }
         }
+
+        if (receivedPendingNotifications === true) {
+            console.log('Bot stiker WhatsApp (Baileys) siap merespons! Gunakan .s / .stiker atau .sa / .stikersuara.');
+        }
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (debug) {
+            for (const m of messages) {
+                const rawKeys = Object.keys(m?.message || {}).join(',') || 'empty';
+                const unwrapped = unwrapMessage(m?.message);
+                const unwrappedKeys = Object.keys(unwrapped || {}).join(',') || 'empty';
+                const textPreview = extractMessageText(m?.message).slice(0, 40).replace(/\s+/g, ' ');
+                console.log(
+                    formatLogLine(
+                        'DBG',
+                        'upsert',
+                        `type=${type} fromMe=${Boolean(m?.key?.fromMe)} chat=${m?.key?.remoteJid || '-'} raw=[${rawKeys}] inner=[${unwrappedKeys}] text="${textPreview}" stub=${m?.messageStubType ?? 'none'}`,
+                    ),
+                );
+            }
+        }
         if (type !== 'notify' && type !== 'append') return;
 
         const nowSec = Math.floor(Date.now() / 1000);

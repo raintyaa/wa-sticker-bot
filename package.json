@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "debug": "node index.js --debug",
     "test": "node --test"
   },
   "keywords": [],
