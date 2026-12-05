@@ -129,12 +129,32 @@ export function extractMediaTargets(msg) {
     return { visual: null, audio: null };
 }
 
+export function formatLogLine(level, cmd, detail, date = new Date()) {
+    const time = date.toTimeString().slice(0, 8);
+    return `[${time}] ${level.padEnd(4)} ${cmd} | ${detail}`;
+}
+
+export function describeMediaTargets(visual, audio) {
+    if (!visual) return 'none';
+    if (visual.kind === 'video' && visual.isGif) return 'gif';
+    if (audio && audio !== visual) return `${visual.kind}+audio`;
+    return visual.kind;
+}
+
 async function handleStickerMessage(sock, msg, logger) {
+    const startedAt = Date.now();
     const jid = msg.key.remoteJid;
-    const { mode } = parseStickerCommand(extractMessageText(msg.message));
+    const rawText = extractMessageText(msg.message).trim();
+    const cmd = rawText.split(/\s+/)[0].toLowerCase();
+    const { mode } = parseStickerCommand(rawText);
     const { visual, audio } = extractMediaTargets(msg);
+    const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+    const formatKb = (buf) => `${Math.max(1, Math.round(buf.length / 1024))} KB`;
+
+    console.log(formatLogLine('REQ', cmd, `chat: ${jid} | media: ${describeMediaTargets(visual, audio)}`));
 
     if (!visual) {
+        console.log(formatLogLine('SKIP', cmd, 'alasan: tidak ada media'));
         await sock.sendMessage(
             jid,
             {
@@ -149,6 +169,7 @@ async function handleStickerMessage(sock, msg, logger) {
     }
 
     if (mode === 'audio' && !audio) {
+        console.log(formatLogLine('SKIP', cmd, 'alasan: tidak ada audio/VN'));
         await sock.sendMessage(
             jid,
             {
@@ -189,10 +210,18 @@ async function handleStickerMessage(sock, msg, logger) {
                 },
                 msg,
             );
+            console.log(
+                formatLogLine(
+                    'DONE',
+                    cmd,
+                    `hasil: sound sticker (${opus.seconds}s) | webp: ${formatKb(stickerBuf)} | waktu: ${elapsed()}`,
+                ),
+            );
             return;
         } catch (err) {
             if (err.message === 'NO_AUDIO_STREAM') {
                 if (mode === 'audio') {
+                    console.log(formatLogLine('SKIP', cmd, 'alasan: video tidak memiliki audio'));
                     await sock.sendMessage(
                         jid,
                         { text: 'Video tersebut tidak memiliki audio. Gunakan video bersuara atau balas audio/VN.' },
@@ -208,6 +237,10 @@ async function handleStickerMessage(sock, msg, logger) {
     }
 
     await sock.sendMessage(jid, { sticker: stickerBuf }, { quoted: msg });
+    const resultType = isAnimatedWebp(stickerBuf) ? 'stiker animasi' : 'stiker statis';
+    console.log(
+        formatLogLine('DONE', cmd, `hasil: ${resultType} | webp: ${formatKb(stickerBuf)} | waktu: ${elapsed()}`),
+    );
 }
 
 export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
@@ -268,7 +301,8 @@ export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
             try {
                 await handleStickerMessage(sock, msg, logger);
             } catch (err) {
-                console.error('Gagal memproses stiker:', err);
+                const cmd = extractMessageText(msg.message).trim().split(/\s+/)[0]?.toLowerCase() || '.s';
+                console.error(formatLogLine('FAIL', cmd, `error: ${err?.message || err}`));
                 await sock
                     .sendMessage(
                         msg.key.remoteJid,

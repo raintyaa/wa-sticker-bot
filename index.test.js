@@ -14,8 +14,10 @@ import {
     installAudioStickerProtoPatch,
 } from './audio-sticker.js';
 import {
+    describeMediaTargets,
     extractMediaTargets,
     extractMessageText,
+    formatLogLine,
     parseStickerCommand,
     shouldHandleMessage,
 } from './index.js';
@@ -129,6 +131,24 @@ test('extractMediaTargets pairs visual and audio across direct and quoted messag
     });
     assert.equal(directVideo.visual?.kind, 'video');
     assert.equal(directVideo.audio, directVideo.visual);
+});
+
+test('formatLogLine and describeMediaTargets format terminal activity logs cleanly', () => {
+    const fixedDate = new Date(2026, 11, 5, 19, 45, 30);
+    assert.equal(
+        formatLogLine('REQ', '.s', 'chat: 123@s.whatsapp.net | media: video', fixedDate),
+        '[19:45:30] REQ  .s | chat: 123@s.whatsapp.net | media: video',
+    );
+    assert.equal(
+        formatLogLine('DONE', '.sa', 'hasil: sound sticker (12s)', fixedDate),
+        '[19:45:30] DONE .sa | hasil: sound sticker (12s)',
+    );
+
+    assert.equal(describeMediaTargets(null, null), 'none');
+    assert.equal(describeMediaTargets({ kind: 'video', isGif: true }, null), 'gif');
+    assert.equal(describeMediaTargets({ kind: 'image', isGif: false }, { kind: 'audio' }), 'image+audio');
+    const vid = { kind: 'video', isGif: false };
+    assert.equal(describeMediaTargets(vid, vid), 'video');
 });
 
 test('FFmpeg pipeline converts synthetic image, animated video, and Opus audio with waveform', async () => {

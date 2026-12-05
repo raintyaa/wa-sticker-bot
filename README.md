@@ -13,6 +13,7 @@ Bot WhatsApp pribadi berbasis Node.js (`@whiskeysockets/baileys`) untuk mengubah
   * Kirim atau balas **video bersuara** dengan `.sa` / `.stikersuara`.
   * Atau gabungkan **foto/stiker/video** dengan **balasan audio/VN** (atau sebaliknya).
 * **Tanpa FFmpeg Manual:** Memakai `ffmpeg-static` bawaan (sudah mendukung `libwebp_anim` dan `libopus`).
+* **Log Request Real-Time di Terminal:** Menampilkan status setiap permintaan stiker (`REQ`, `DONE`, `SKIP`, `FAIL`) lengkap dengan waktu, perintah, jenis media, ukuran WebP, durasi audio, dan lama proses.
 * **Autentikasi Persisten:** Menyimpan sesi di `auth_info/` lewat `useMultiFileAuthState` sehingga cukup scan QR sekali selama sesi belum logout.
 
 ## Cara Kerja Stiker Video Bersuara
