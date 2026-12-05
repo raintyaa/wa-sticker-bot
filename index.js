@@ -43,7 +43,9 @@ export function parseStickerCommand(body) {
 export function unwrapMessage(message) {
     let current = message;
     while (current) {
-        if (current.ephemeralMessage?.message) {
+        if (current.deviceSentMessage?.message) {
+            current = current.deviceSentMessage.message;
+        } else if (current.ephemeralMessage?.message) {
             current = current.ephemeralMessage.message;
         } else if (current.viewOnceMessage?.message) {
             current = current.viewOnceMessage.message;
@@ -53,6 +55,8 @@ export function unwrapMessage(message) {
             current = current.viewOnceMessageV2Extension.message;
         } else if (current.documentWithCaptionMessage?.message) {
             current = current.documentWithCaptionMessage.message;
+        } else if (current.editedMessage?.message) {
+            current = current.editedMessage.message;
         } else {
             break;
         }
@@ -68,6 +72,7 @@ export function extractMessageText(message) {
         m.extendedTextMessage?.text ||
         m.imageMessage?.caption ||
         m.videoMessage?.caption ||
+        m.documentMessage?.caption ||
         ''
     );
 }
@@ -83,6 +88,12 @@ function detectMediaKind(m) {
     if (m.videoMessage) return 'video';
     if (m.stickerMessage) return 'sticker';
     if (m.audioMessage) return 'audio';
+    if (m.documentMessage) {
+        const mime = m.documentMessage.mimetype || '';
+        if (/^video\//i.test(mime)) return 'video';
+        if (/^image\//i.test(mime)) return 'image';
+        if (/^audio\//i.test(mime)) return 'audio';
+    }
     return null;
 }
 
@@ -93,6 +104,7 @@ function extractContextInfo(m) {
         m?.videoMessage?.contextInfo ||
         m?.audioMessage?.contextInfo ||
         m?.stickerMessage?.contextInfo ||
+        m?.documentMessage?.contextInfo ||
         null
     );
 }
@@ -244,7 +256,7 @@ async function handleStickerMessage(sock, msg, logger) {
 }
 
 export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
-    const logger = pino({ level: 'silent' });
+    const logger = pino({ level: 'error' });
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const { version } = await fetchLatestBaileysVersion();
 
@@ -284,11 +296,26 @@ export async function startBot(authDir = path.join(__dirname, 'auth_info')) {
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        if (type !== 'notify' && type !== 'append') return;
 
+        const nowSec = Math.floor(Date.now() / 1000);
         for (const msg of messages) {
             const msgId = msg?.key?.id;
             if (msgId && processedIds.has(msgId)) continue;
+            if (type === 'append') {
+                const msgTs = Number(msg?.messageTimestamp || 0);
+                if (!msgTs || nowSec - msgTs > 60) continue;
+            }
+            if (msg?.key?.fromMe && !msg.message && msg.messageStubType) {
+                console.warn(
+                    formatLogLine(
+                        'WARN',
+                        'sync',
+                        `pesan fromMe gagal didekripsi (stubType: ${msg.messageStubType})`,
+                    ),
+                );
+                continue;
+            }
             if (!shouldHandleMessage(msg)) continue;
 
             if (msgId) {

@@ -131,6 +131,21 @@ test('extractMediaTargets pairs visual and audio across direct and quoted messag
     });
     assert.equal(directVideo.visual?.kind, 'video');
     assert.equal(directVideo.audio, directVideo.visual);
+
+    const docVideo = {
+        key: { remoteJid: '123@s.whatsapp.net', fromMe: true, id: 'm3' },
+        message: {
+            documentWithCaptionMessage: {
+                message: {
+                    documentMessage: { mimetype: 'video/mp4', caption: '.s' },
+                },
+            },
+        },
+    };
+    assert.equal(shouldHandleMessage(docVideo), true);
+    const docTargets = extractMediaTargets(docVideo);
+    assert.equal(docTargets.visual?.kind, 'video');
+    assert.equal(docTargets.audio, docTargets.visual);
 });
 
 test('formatLogLine and describeMediaTargets format terminal activity logs cleanly', () => {
